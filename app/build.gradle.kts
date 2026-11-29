@@ -14,7 +14,7 @@ plugins {
 }
 
 val googleServicesFile = file("google-services.json")
-if (!googleServicesFile.exists()) {
+if (!googleServicesFile.exists() || googleServicesFile.length() == 0L) {
     googleServicesFile.writeText(
         """
         {
@@ -70,7 +70,7 @@ val localProperties = Properties().apply {
 val ciKeystoreFile = rootProject.file("app/keystore.jks")
 val localSigningFile = localProperties.getProperty("signing.keystore.file")
     ?: (findProperty("android.injected.signing.store.file") as? String)
-    ?: (if (ciKeystoreFile.exists()) ciKeystoreFile.absolutePath else null)
+    ?: (if (ciKeystoreFile.exists() && ciKeystoreFile.length() > 0L) ciKeystoreFile.absolutePath else null)
 val localSigningStorePassword = localProperties.getProperty("signing.keystore.password")
     ?: (findProperty("android.injected.signing.store.password") as? String)
     ?: System.getenv("KEYSTORE_PASSWORD")
@@ -80,6 +80,12 @@ val localSigningKeyAlias = localProperties.getProperty("signing.key.alias")
 val localSigningKeyPassword = localProperties.getProperty("signing.key.password")
     ?: (findProperty("android.injected.signing.key.password") as? String)
     ?: System.getenv("KEY_PASSWORD")
+val hasValidLocalSigning =
+    !localSigningFile.isNullOrBlank() &&
+        file(localSigningFile).let { it.exists() && it.length() > 0L } &&
+        !localSigningStorePassword.isNullOrBlank() &&
+        !localSigningKeyAlias.isNullOrBlank() &&
+        !localSigningKeyPassword.isNullOrBlank()
 
 fun String.asBuildConfigString(): String =
     "\"${replace("\\", "\\\\").replace("\"", "\\\"")}\""
@@ -103,8 +109,8 @@ android {
 
     signingConfigs {
         create("flappy") {
-            if (!localSigningFile.isNullOrBlank() && file(localSigningFile).exists()) {
-                storeFile = file(localSigningFile)
+            if (hasValidLocalSigning) {
+                storeFile = file(localSigningFile!!)
                 storePassword = localSigningStorePassword
                 keyAlias = localSigningKeyAlias
                 keyPassword = localSigningKeyPassword
@@ -114,8 +120,8 @@ android {
             }
         }
         getByName("debug") {
-            if (!localSigningFile.isNullOrBlank() && file(localSigningFile).exists()) {
-                storeFile = file(localSigningFile)
+            if (hasValidLocalSigning) {
+                storeFile = file(localSigningFile!!)
                 storePassword = localSigningStorePassword
                 keyAlias = localSigningKeyAlias
                 keyPassword = localSigningKeyPassword
@@ -132,7 +138,7 @@ android {
         create("nightly") {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
-            signingConfig = if (!localSigningFile.isNullOrBlank() && file(localSigningFile).exists()) {
+            signingConfig = if (hasValidLocalSigning) {
                 signingConfigs.getByName("flappy")
             } else {
                 signingConfigs.getByName("debug")
@@ -144,7 +150,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         release {
-            signingConfig = if (!localSigningFile.isNullOrBlank() && file(localSigningFile).exists()) {
+            signingConfig = if (hasValidLocalSigning) {
                 signingConfigs.getByName("flappy")
             } else {
                 signingConfigs.getByName("debug")
@@ -159,7 +165,7 @@ android {
             )
         }
         debug {
-            signingConfig = if (!localSigningFile.isNullOrBlank() && file(localSigningFile).exists()) {
+            signingConfig = if (hasValidLocalSigning) {
                 signingConfigs.getByName("flappy")
             } else {
                 signingConfigs.getByName("debug")
